@@ -62,29 +62,32 @@ final class Calibration: NSObject, ObservableObject, NSWindowDelegate {
 
     func reset() {
         selected = nil
-        apply(SeamGeometry.Alignment())
+        var next = SeamGeometry.Alignment(base: base)
+        for _ in 0..<(draft.count - SeamGeometry.Alignment.counts.lowerBound) {
+            next.addGuide(in: base)
+        }
+        apply(next)
+    }
+
+    func changeCount(by delta: Int) {
+        selected = nil
+        var next = draft
+        if delta > 0 { next.addGuide(in: base) } else { next.removeGuide() }
+        apply(next)
     }
 
     func moveRow(to mm: CGFloat) {
         if selected != nil { selected = nil }
-        var next = draft
-        next.moveRow(to: mm, in: base)
-        apply(next)
+        moveGuide(to: mm)
     }
 
-    var value: CGFloat { selected.map { -draft.adjustments[$0] } ?? -draft.offset }
-    var limit: CGFloat { selected == nil ? base.offsetLimit : layout.adjustmentLimitMM }
+    var value: CGFloat { draft.value(at: selected) }
+    var range: ClosedRange<CGFloat> { draft.range(at: selected, in: base) }
 
     func moveGuide(to mm: CGFloat) {
-        // Moving a physical panel right shifts the position of a fixed line left on it.
-        let value = max(-limit, min(mm, limit))
-        if let selected {
-            var next = draft
-            next.adjustments[selected] = -value
-            apply(next)
-        } else {
-            moveRow(to: -value)
-        }
+        var next = draft
+        next.move(selected, to: mm, in: base)
+        apply(next)
     }
 
     private func apply(_ next: SeamGeometry.Alignment) {
@@ -96,7 +99,6 @@ final class Calibration: NSObject, ObservableObject, NSWindowDelegate {
 
     private func showGuides() {
         guard guides, window != nil else { return overlay.hide() }
-        let reference = selected == nil ? base : Layout(base.upper + base.lower, lowerOffsetMM: draft.offset)
-        overlay.show(layout, reference: reference ?? base, selected: selected)
+        overlay.show(layout, selected: selected)
     }
 }

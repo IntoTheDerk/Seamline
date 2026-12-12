@@ -14,11 +14,23 @@ struct CalibrationView: View {
                 }
                 .help("Use detected panel widths, center both rows and clear point adjustments")
             }
-            Text("Drag the blue row to match your desk. Line up the numbered guides across the two rows, then try moving your pointer between them.")
+            Text("Drag the blue row until the blue lines line up with the orange ones. Move your pointer between the screens to test the alignment.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             DisplayDiagram(model: model)
             HStack {
-                Toggle("Show vertical guides", isOn: $model.guides)
+                Toggle("Show guides", isOn: $model.guides)
+                Spacer()
+                HStack(spacing: 8) {
+                    Button { model.changeCount(by: -1) } label: { Image(systemName: "minus") }
+                        .disabled(model.draft.count <= SeamGeometry.Alignment.counts.lowerBound)
+                        .accessibilityLabel("Remove newest guide")
+                        .help("Remove the most recently added guide")
+                    Text("\(model.draft.count) pairs").monospacedDigit().frame(minWidth: 48)
+                    Button { model.changeCount(by: 1) } label: { Image(systemName: "plus") }
+                        .disabled(model.draft.count >= SeamGeometry.Alignment.counts.upperBound)
+                        .accessibilityLabel("Add guide")
+                        .help("Add a guide in a wide gap without changing the current alignment")
+                }
                 Spacer()
                 Label(model.isLive ? "Live preview" : "Preview paused",
                       systemImage: model.isLive ? "circle.fill" : "pause.circle")
@@ -32,26 +44,22 @@ struct CalibrationView: View {
                     .disabled(model.value == 0)
                     .help("Reset just the selected adjustment")
             }
-            Picker("Adjust", selection: $model.selected) {
-                Text("All").tag(nil as Int?)
-                ForEach(0..<5, id: \.self) { i in Text("\(i + 1)").tag(Optional(i)) }
-            }
-            .pickerStyle(.segmented).labelsHidden()
+            guidePicker
             HStack(spacing: 12) {
                 nudge(-1)
                 Slider(value: Binding(get: { model.value }, set: { model.moveGuide(to: $0) }),
-                       in: -model.limit...model.limit)
+                       in: model.range)
                     .accessibilityLabel("Horizontal guide adjustment")
                 nudge(1)
             }
             Text(model.selected == nil
-                 ? "Move all five together, or choose a number to fine-tune one pair."
+                 ? "Move all guides together, or choose a number to fine-tune one pair."
                  : "Align this blue line with its orange partner. Nearby crossings blend automatically.")
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(height: 34, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Label(model.draft == SeamGeometry.Alignment() ? "Automatic" : "Custom alignment",
+                Label(model.draft.isAutomatic ? "Automatic" : "Custom alignment",
                       systemImage: "display.2").foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction)
@@ -60,6 +68,39 @@ struct CalibrationView: View {
         }
         .padding(.horizontal, 24).padding(.bottom, 22).padding(.top, 32)
         .frame(width: 530)
+    }
+
+    @ViewBuilder private var guidePicker: some View {
+        if model.draft.count < 10 {
+            Picker("Adjust", selection: $model.selected) {
+                Text("All").tag(nil as Int?)
+                ForEach(0..<model.draft.count, id: \.self) { i in Text("\(i + 1)").tag(Optional(i)) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+        } else {
+            HStack(spacing: 8) {
+                Button("All") { model.selected = nil }
+                    .buttonStyle(.borderedProminent)
+                    .tint(model.selected == nil ? .accentColor : .secondary)
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 4) {
+                            ForEach(0..<model.draft.count, id: \.self) { i in
+                                Button { model.selected = i } label: {
+                                    Text("\(i + 1)").monospacedDigit().frame(minWidth: 16)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(model.selected == i ? .accentColor : .secondary)
+                                .id(i)
+                            }
+                        }
+                    }
+                    .onChange(of: model.selected) { _, index in
+                        reader.scrollTo(index ?? 0, anchor: .center)
+                    }
+                }
+            }.frame(height: 26)
+        }
     }
 
     private func nudge(_ direction: CGFloat) -> some View {
@@ -81,7 +122,9 @@ private struct DisplayDiagram: View {
     var body: some View {
         GeometryReader { proxy in
             let base = model.base
-            let scale = (proxy.size.width - 24) / max(base.upperWidth, base.lowerWidth + 2 * base.offsetLimit)
+            let range = model.draft.range(at: nil, in: base)
+            let extent = max(abs(range.lowerBound), abs(range.upperBound))
+            let scale = (proxy.size.width - 24) / max(base.upperWidth, base.lowerWidth + 2 * extent)
             let center = proxy.size.width / 2
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.045))
@@ -95,13 +138,13 @@ private struct DisplayDiagram: View {
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                         .onChanged { drag in
-                            let origin = dragStart ?? model.draft.offset
+                            let origin = dragStart ?? model.draft.shift
                             dragStart = origin
                             let offset = origin + drag.translation.width / scale
                             model.moveRow(to: abs(offset) < 3 ? 0 : offset)
                         }
                         .onEnded { _ in dragStart = nil })
-                    .position(x: center + model.draft.offset * scale, y: 122)
+                    .position(x: center + model.draft.shift * scale, y: 122)
             }
         }
         .frame(height: 168)

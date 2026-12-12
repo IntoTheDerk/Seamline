@@ -12,7 +12,7 @@ final class Seamline: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var layout: Layout?
     private var needsAccess = false
     private var message = "Starting"
-    private var alignment = Alignment()
+    private var alignment: Alignment?
     private var calibration: Calibration?
     private var paused: Bool { defaults.bool(forKey: "paused") }
     private lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -56,7 +56,7 @@ final class Seamline: NSObject, NSApplicationDelegate, NSMenuDelegate {
         layout = Displays.layout()
         if let base = layout {
             alignment = savedAlignment(for: base)
-            layout = alignment.applying(to: base) ?? base
+            layout = alignment?.applying(to: base) ?? base
         }
         guard !paused else { return update("Paused") }
         guard let layout else { return update("Waiting for two aligned display rows") }
@@ -92,7 +92,7 @@ final class Seamline: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: message, action: nil, keyEquivalent: "")
         if let layout {
             let preview = NSMenuItem()
-            preview.view = RowPreview(layout: layout, offset: alignment.offset)
+            preview.view = RowPreview(layout: layout, shift: alignment?.shift ?? 0)
             menu.addItem(preview)
         }
         menu.addItem(.separator())
@@ -121,19 +121,21 @@ final class Seamline: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func savedAlignment(for base: Layout) -> Alignment {
-        if let data = defaults.data(forKey: base.profileKey),
-           let saved = try? JSONDecoder().decode(Alignment.self, from: data),
-           saved.applying(to: base) != nil { return saved }
-
-        // Carry over a pre-calibration offset only on the first matching setup.
-        if defaults.object(forKey: "lowerOffsetMM") != nil && !defaults.bool(forKey: "importedOffset") {
-            var legacy = Alignment()
-            legacy.moveRow(to: CGFloat(defaults.integer(forKey: "lowerOffsetMM")), in: base)
-            defaults.set(try? JSONEncoder().encode(legacy), forKey: base.profileKey)
-            defaults.set(true, forKey: "importedOffset")
-            return legacy
+        if let stored = defaults.object(forKey: base.profileKey) {
+            if let data = stored as? Data, let saved = Alignment.restore(data, for: base) {
+                return saved
+            }
+            return Alignment(base: base)
         }
-        return Alignment()
+        var profile = Alignment(base: base)
+        if defaults.object(forKey: "lowerOffsetMM") != nil && !defaults.bool(forKey: "importedOffset") {
+            profile.move(nil, to: -CGFloat(defaults.integer(forKey: "lowerOffsetMM")), in: base)
+            if let data = try? JSONEncoder().encode(profile) {
+                defaults.set(data, forKey: base.profileKey)
+                defaults.set(true, forKey: "importedOffset")
+            }
+        }
+        return profile
     }
 
     @objc private func calibrate() {
@@ -149,7 +151,7 @@ final class Seamline: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.defaults.set(data, forKey: base.profileKey)
             }
             self.alignment = result ?? saved
-            let final = self.alignment.applying(to: base) ?? base
+            let final = self.alignment?.applying(to: base) ?? base
             self.layout = final
             self.monitor?.preview(final)
         }

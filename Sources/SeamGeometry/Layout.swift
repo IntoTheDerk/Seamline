@@ -22,8 +22,8 @@ public struct Layout: Sendable {
 
     private let upperEdgesMM: [CGFloat]
     private let lowerEdgesMM: [CGFloat]
-    private let upperGuidesMM: [CGFloat]
-    private let lowerGuidesMM: [CGFloat]
+    private var upperGuidesMM: [CGFloat]
+    private var lowerGuidesMM: [CGFloat]
 
     /// A positive offset moves the lower row's physical center to the right.
     /// Each positive adjustment moves its matching upper guide to the right.
@@ -84,6 +84,23 @@ public struct Layout: Sendable {
             nextX = panel.frame.maxX
         }
         return edges
+    }
+
+    var guidePairs: [Guide] {
+        zip(upperGuidesMM, lowerGuidesMM).map { Guide(upper: $0, lower: $1) }
+    }
+
+    public var guideCount: Int { upperGuidesMM.count }
+
+    mutating func setGuides(_ pairs: [Guide]) -> Bool {
+        guard Alignment.counts.contains(pairs.count),
+              pairs.allSatisfy({ logicalX($0.upper, inUpper: true) != nil &&
+                                 logicalX($0.lower, inUpper: false) != nil }),
+              zip(pairs, pairs.dropFirst()).allSatisfy({ $0.upper < $1.upper && $0.lower < $1.lower })
+        else { return false }
+        upperGuidesMM = pairs.map(\.upper)
+        lowerGuidesMM = pairs.map(\.lower)
+        return true
     }
 
     /// Logical X coordinates for a pair of matching calibration marks.

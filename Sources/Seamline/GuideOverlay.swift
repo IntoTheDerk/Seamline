@@ -6,10 +6,12 @@ import SeamGeometry
 final class GuideOverlay {
     private var windows = [NSPanel]()
 
-    func show(_ layout: Layout, reference: Layout, selected: Int?) {
+    func show(_ layout: Layout, selected: Int?) {
         let seam = CGDisplayBounds(CGMainDisplayID()).height - layout.seamY
-        if windows.isEmpty {
-            for i in 0..<10 {
+        if windows.count != layout.guideCount * 2 {
+            hide()
+            windows.removeAll()
+            for i in 0..<(layout.guideCount * 2) {
                 let panel = GuidePanel(contentRect: NSRect(x: 0, y: 0, width: 52, height: 88),
                                     styleMask: [.borderless, .nonactivatingPanel],
                                     backing: .buffered, defer: false)
@@ -26,14 +28,13 @@ final class GuideOverlay {
         }
         for (i, panel) in windows.enumerated() {
             guard selected == nil || selected == i / 2,
-                  let mark = reference.guide(at: i / 2),
-                  let lowerX = layout.mappedX(mark.upperX, fromUpper: true) else {
+                  let mark = layout.guide(at: i / 2) else {
                 panel.orderOut(nil)
                 continue
             }
             let upper = i.isMultiple(of: 2)
             let height = (upper ? layout.upper : layout.lower)[0].frame.height
-            let x = upper ? mark.upperX : lowerX
+            let x = upper ? mark.upperX : mark.lowerX
             panel.setFrame(NSRect(x: x.rounded() - 26, y: upper ? seam : seam - height,
                                   width: 52, height: height), display: true)
             if !panel.isVisible { panel.orderFrontRegardless() }
