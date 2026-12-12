@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "SeamGeometry"),
-        .executableTarget(name: "Seamline", dependencies: ["SeamGeometry"]),
+        .target(name: "CursorMotion"),
+        .executableTarget(name: "Seamline", dependencies: ["SeamGeometry", "CursorMotion"]),
         .testTarget(name: "SeamGeometryTests", dependencies: ["SeamGeometry"])
     ]
 )

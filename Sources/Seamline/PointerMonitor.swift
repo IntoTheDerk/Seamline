@@ -1,4 +1,5 @@
 import AppKit
+import CursorMotion
 import SeamGeometry
 
 /// The run-loop source and its owner both live on the main thread.
@@ -71,7 +72,7 @@ final class PointerMonitor {
               let target = layout.correction(from: origin, to: point,
                                              deltaY: event.getIntegerValueField(.mouseEventDeltaY))
         else { return }
-        if CGWarpMouseCursorPosition(target) == .success {
+        if SeamlineMoveCursor(target) == .success {
             previous = target
             lastWarp = DispatchTime.now().uptimeNanoseconds
         } else {
