@@ -9,12 +9,17 @@ final class PointerMonitor {
     private var source: CFRunLoopSource?
     private var previous: CGPoint?
     private var lastWarp: UInt64 = 0
-    private let layout: Layout
+    private var layout: Layout
     private let interrupted: (String) -> Void
 
     init(layout: Layout, interrupted: @escaping (String) -> Void) {
         self.layout = layout
         self.interrupted = interrupted
+    }
+
+    func preview(_ layout: Layout) {
+        self.layout = layout
+        previous = nil
     }
 
     func start() -> Bool {

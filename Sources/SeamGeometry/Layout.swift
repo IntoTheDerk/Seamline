@@ -18,12 +18,19 @@ public struct Layout: Sendable {
     public let upper: [Panel]
     public let lower: [Panel]
     public let seamY: CGFloat
+    public let adjustmentLimitMM: CGFloat
 
     private let upperEdgesMM: [CGFloat]
     private let lowerEdgesMM: [CGFloat]
+    private let upperGuidesMM: [CGFloat]
+    private let lowerGuidesMM: [CGFloat]
 
     /// A positive offset moves the lower row's physical center to the right.
-    public init?(_ panels: [Panel], lowerOffsetMM: CGFloat = 0) {
+    /// Each positive adjustment moves its matching upper guide to the right.
+    public init?(
+        _ panels: [Panel], lowerOffsetMM: CGFloat = 0,
+        adjustmentsMM: [CGFloat] = [0, 0, 0, 0, 0]
+    ) {
         guard lowerOffsetMM.isFinite, panels.allSatisfy({ panel in
             let frame = panel.frame
             return frame.origin.x.isFinite && frame.origin.y.isFinite &&
@@ -41,11 +48,24 @@ public struct Layout: Sendable {
               let lowerEdges = Self.edgesMM(for: lower, center: lowerOffsetMM)
         else { return nil }
 
+        let left = max(upperEdges[0], lowerEdges[0])
+        let right = min(upperEdges[upper.count], lowerEdges[lower.count])
+        let overlap = max(0, right - left)
+        // The middle guide avoids the center bezel. Even opposing adjustments
+        // of 6% each leave a gap between the closest pair, spaced 16% apart.
+        let fractions: [CGFloat] = [0.10, 0.30, 0.46, 0.70, 0.90]
+        let limit = min(80, 0.06 * overlap)
+        guard adjustmentsMM.count == fractions.count,
+              adjustmentsMM.allSatisfy({ $0.isFinite && abs($0) <= limit }) else { return nil }
+
         self.upper = upper
         self.lower = lower
         seamY = top.frame.maxY
         upperEdgesMM = upperEdges
         lowerEdgesMM = lowerEdges
+        adjustmentLimitMM = limit
+        lowerGuidesMM = overlap > 0 ? fractions.map { left + $0 * overlap } : []
+        upperGuidesMM = zip(lowerGuidesMM, adjustmentsMM).map(+)
     }
 
     private static func edgesMM(for row: [Panel], center: CGFloat) -> [CGFloat]? {
@@ -66,16 +86,50 @@ public struct Layout: Sendable {
         return edges
     }
 
-    /// Preserve physical X across the seam. Each panel owns its left edge only.
+    /// Logical X coordinates for a pair of matching calibration marks.
+    public func guide(at index: Int) -> (upperX: CGFloat, lowerX: CGFloat)? {
+        guard lowerGuidesMM.indices.contains(index),
+              let upperX = logicalX(upperGuidesMM[index], inUpper: true),
+              let lowerX = logicalX(lowerGuidesMM[index], inUpper: false) else { return nil }
+        return (upperX, lowerX)
+    }
+
+    /// Each panel owns its left edge only.
     public func mappedX(_ x: CGFloat, fromUpper: Bool) -> CGFloat? {
         let (source, sourceEdges) = fromUpper ? (upper, upperEdgesMM) : (lower, lowerEdgesMM)
-        let (target, targetEdges) = fromUpper ? (lower, lowerEdgesMM) : (upper, upperEdgesMM)
         guard let i = source.firstIndex(where: { x >= $0.frame.minX && x < $0.frame.maxX })
         else { return nil }
 
         let fraction = (x - source[i].frame.minX) / source[i].frame.width
         // Rounding just inside a right edge must not move the pointer off the panel.
         let mm = min(sourceEdges[i] + fraction * source[i].widthMM, sourceEdges[i + 1].nextDown)
+        let adjusted = calibratedMM(mm, fromUpper: fromUpper)
+        let left = fromUpper ? lowerEdgesMM[0] : upperEdgesMM[0]
+        // A fractional guide transform can round the inclusive edge just outside.
+        // Match the exact inverse coordinate so nearby overhangs still return nil.
+        if adjusted < left, upperGuidesMM != lowerGuidesMM,
+           x == logicalX(calibratedMM(left, fromUpper: !fromUpper), inUpper: fromUpper) {
+            return fromUpper ? lower[0].frame.minX : upper[0].frame.minX
+        }
+        return logicalX(adjusted, inUpper: !fromUpper)
+    }
+
+    private func calibratedMM(_ mm: CGFloat, fromUpper: Bool) -> CGFloat {
+        guard upperGuidesMM != lowerGuidesMM else { return mm }
+        // Swapping the same guide pairs gives the inverse mapping.
+        let source = fromUpper ? upperGuidesMM : lowerGuidesMM
+        let target = fromUpper ? lowerGuidesMM : upperGuidesMM
+        if mm < source[0] { return mm + (target[0] - source[0]) }
+        for i in 1..<source.count where mm < source[i] {
+            let t = (mm - source[i - 1]) / (source[i] - source[i - 1])
+            return target[i - 1] + t * (target[i] - target[i - 1])
+        }
+        let last = source.count - 1
+        return mm + (target[last] - source[last])
+    }
+
+    private func logicalX(_ mm: CGFloat, inUpper: Bool) -> CGFloat? {
+        let (target, targetEdges) = inUpper ? (upper, upperEdgesMM) : (lower, lowerEdgesMM)
         guard let j = target.indices.first(where: { mm >= targetEdges[$0] && mm < targetEdges[$0 + 1] })
         else { return nil }
 

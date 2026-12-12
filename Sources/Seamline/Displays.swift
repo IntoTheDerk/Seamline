@@ -3,7 +3,7 @@ import SeamGeometry
 
 @MainActor
 enum Displays {
-    static func layout(offset: CGFloat) -> Layout? {
+    static func layout() -> Layout? {
         var panels = [Panel]()
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
@@ -15,6 +15,6 @@ enum Displays {
             let rotated = abs(CGDisplayRotation(id)).truncatingRemainder(dividingBy: 180) == 90
             panels.append(Panel(frame: frame, widthMM: rotated ? size.height : size.width))
         }
-        return Layout(panels, lowerOffsetMM: offset)
+        return Layout(panels)
     }
 }
