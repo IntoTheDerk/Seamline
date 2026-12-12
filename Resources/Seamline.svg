@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1=".16" y1="0" x2=".88" y2="1">
+      <stop stop-color="#243B63"/><stop offset="1" stop-color="#091329"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#64F4DB"/><stop offset="1" stop-color="#229ED9"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#50B9FF"/><stop offset="1" stop-color="#4164EF"/>
+    </linearGradient>
+  </defs>
+  <rect x="94" y="94" width="836" height="836" rx="192" fill="url(#tile)" stroke="#435579" stroke-width="6"/>
+  <g fill="url(#glass)">
+    <rect x="169" y="281" width="212" height="184" rx="27"/>
+    <rect x="406" y="281" width="212" height="184" rx="27"/>
+    <rect x="643" y="281" width="212" height="184" rx="27"/>
+  </g>
+  <g fill="url(#base)">
+    <rect x="213" y="515" width="286" height="226" rx="30"/>
+    <rect x="525" y="515" width="286" height="226" rx="30"/>
+  </g>
+  <path d="M413 366l261 179-112 15 67 125-69 36-65-124-76 85z" fill="#FFFFFF" stroke="#101F3A" stroke-width="25" stroke-linejoin="round"/>
+</svg>
