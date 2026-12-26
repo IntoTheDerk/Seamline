@@ -18,8 +18,8 @@ final class RowPreview: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let upper = layout.upper.reduce(0) { $0 + $1.widthMM }
-        let lower = layout.lower.reduce(0) { $0 + $1.widthMM }
+        let upper = layout.upperWidth
+        let lower = layout.lowerWidth
         let left = min(-upper / 2, shift - lower / 2)
         let right = max(upper / 2, shift + lower / 2)
         let scale = (bounds.width - 32) / (right - left)
